@@ -10,3 +10,17 @@ Ce projet permet d'analyser et de comparer l'efficacité de différents antibiot
 2. **Techniques** : Maîtriser l'analyse statistique avec Python
 3. **Pratiques** : Apprendre l'utilisation de Git et GitHub
 
+## 🛠️ Installation
+pip install pandas numpy matplotlib seaborn scipy scikit-learn
+
+## ▶️ Utilisation
+python analyse_ic50_antibiotics.py
+
+## 📁 Contenu du dépôt
+- `analyse_ic50_antibiotics.py` : script d'analyse
+- `data_antibiotics_ic50.txt` : données IC50
+- `analyse_antibiotiques.png`, `pca_antibiotiques.png` : graphiques
+- `rapport_analyse_ic50.txt` : rapport généré
+
+## 📜 Licence
+MIT
