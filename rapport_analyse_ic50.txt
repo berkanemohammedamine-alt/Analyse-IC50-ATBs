@@ -1,0 +1,20 @@
+RAPPORT D'ANALYSE DES IC50 D'ANTIBIOTIQUES
+============================================================
+
+Nombre total d'observations: 15
+Antibiotiques testés: Amoxicilline, Ciprofloxacine, Vancomycine
+Bactéries testées: E.coli, S.aureus, P.aeruginosa, S.pneumoniae, K.pneumoniae
+
+STATISTIQUES PRINCIPALES
+----------------------------------------
+                 mean  median    std   min    max
+Antibiotique                                     
+Amoxicilline    18.26    8.50  26.28  0.50   64.0
+Ciprofloxacine   0.39    0.25   0.38  0.06    1.0
+Vancomycine     77.10  128.00  69.70  0.50  128.0
+
+RECOMMANDATIONS
+----------------------------------------
+1. Antibiotique le plus efficace (IC50 moyen le plus bas): Ciprofloxacine
+2. Meilleur pour Gram+: Ciprofloxacine
+3. Meilleur pour Gram-: Ciprofloxacine
