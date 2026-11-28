@@ -1,0 +1,19 @@
+# IC50 des antibiotiques (µg/mL) sur différentes souches bactériennes Pour les étudiants 
+# Format: Antibiotique,Bacterie,IC50,Gram,Spectre
+# NA = Non Actif (IC50 > 128 µg/mL)
+Antibiotique,Bacterie,IC50,Gram,Spectre
+Amoxicilline,E.coli,8.5,Negatif,Large
+Amoxicilline,S.aureus,2.3,Positif,Large
+Amoxicilline,P.aeruginosa,64.0,Negatif,Large
+Amoxicilline,S.pneumoniae,0.5,Positif,Large
+Amoxicilline,K.pneumoniae,16.0,Negatif,Large
+Ciprofloxacine,E.coli,0.125,Negatif,Large
+Ciprofloxacine,S.aureus,0.5,Positif,Large
+Ciprofloxacine,P.aeruginosa,0.25,Negatif,Large
+Ciprofloxacine,S.pneumoniae,1.0,Positif,Large
+Ciprofloxacine,K.pneumoniae,0.06,Negatif,Large
+Vancomycine,E.coli,128.0,Negatif,Etroit
+Vancomycine,S.aureus,1.0,Positif,Etroit
+Vancomycine,P.aeruginosa,128.0,Negatif,Etroit
+Vancomycine,S.pneumoniae,0.5,Positif,Etroit
+Vancomycine,K.pneumoniae,128.0,Negatif,Etroit

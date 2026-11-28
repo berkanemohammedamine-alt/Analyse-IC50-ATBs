@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Analyse statistique des IC50 d'antibiotiques
+Auteur: Équipe Pédagogique
+Date: 2024
+"""
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from scipy import stats
+from sklearn.preprocessing import StandardScaler
+from sklearn.decomposition import PCA
+import warnings
+warnings.filterwarnings('ignore')
+
+class AntibioticAnalyzer:
+    """Classe pour analyser les données IC50 des antibiotiques"""
+    
+    def __init__(self, filepath):
+        """Initialisation avec le fichier de données"""
+        self.filepath = filepath
+        self.data = None
+        self.summary_stats = None
+        
+    def load_data(self):
+        """Charger les données depuis le fichier txt"""
+        try:
+            self.data = pd.read_csv(self.filepath, comment='#')
+            print(f"✓ Données chargées: {len(self.data)} observations")
+            print(f"✓ Antibiotiques: {self.data['Antibiotique'].nunique()}")
+            print(f"✓ Bactéries: {self.data['Bacterie'].nunique()}\n")
+            return True
+        except Exception as e:
+            print(f"✗ Erreur lors du chargement: {e}")
+            return False
+    
+    def basic_statistics(self):
+        """Calculer les statistiques de base"""
+        print("=" * 60)
+        print("STATISTIQUES DESCRIPTIVES")
+        print("=" * 60)
+        
+        # Stats par antibiotique
+        stats_by_atb = self.data.groupby('Antibiotique')['IC50'].agg([
+            'mean', 'median', 'std', 'min', 'max'
+        ]).round(2)
+        print("\n1. IC50 par Antibiotique (µg/mL):")
+        print(stats_by_atb)
+        
+        # Stats par type de bactérie (Gram)
+        stats_by_gram = self.data.groupby('Gram')['IC50'].agg([
+            'mean', 'median', 'std'
+        ]).round(2)
+        print("\n2. IC50 par type Gram:")
+        print(stats_by_gram)
+        
+        # Efficacité (IC50 < 1 µg/mL considéré comme très efficace)
+        self.data['Efficacite'] = pd.cut(self.data['IC50'], 
+                                         bins=[0, 1, 8, 32, float('inf')],
+                                         labels=['Très efficace', 'Efficace', 
+                                                'Modérément efficace', 'Peu efficace'])
+        
+        efficacite_summary = pd.crosstab(self.data['Antibiotique'], 
+                                         self.data['Efficacite'])
+        print("\n3. Classification d'efficacité:")
+        print(efficacite_summary)
+        
+        self.summary_stats = stats_by_atb
+        return stats_by_atb
+    
+    def comparative_analysis(self):
+        """Analyse comparative entre antibiotiques"""
+        print("\n" + "=" * 60)
+        print("ANALYSE COMPARATIVE")
+        print("=" * 60)
+        
+        # Test ANOVA pour comparer les moyennes d'IC50
+        antibiotics = self.data['Antibiotique'].unique()
+        groups = [self.data[self.data['Antibiotique'] == atb]['IC50'].values 
+                 for atb in antibiotics]
+        
+        f_stat, p_value = stats.f_oneway(*groups)
+        print(f"\n1. Test ANOVA (comparaison globale):")
+        print(f"   F-statistique: {f_stat:.4f}")
+        print(f"   p-value: {p_value:.4e}")
+        
+        if p_value < 0.05:
+            print("   → Différence significative entre les antibiotiques (p < 0.05)")
+        else:
+            print("   → Pas de différence significative (p ≥ 0.05)")
+        
+        # Test de Kruskal-Wallis (non-paramétrique)
+        h_stat, p_kw = stats.kruskal(*groups)
+        print(f"\n2. Test de Kruskal-Wallis:")
+        print(f"   H-statistique: {h_stat:.4f}")
+        print(f"   p-value: {p_kw:.4e}")
+        
+        # Comparaisons par paires (top 3)
+        print("\n3. Comparaisons par paires (Test t de Student):")
+        for i in range(len(antibiotics)-1):
+            for j in range(i+1, min(i+2, len(antibiotics))):
+                t_stat, p_val = stats.ttest_ind(groups[i], groups[j])
+                print(f"   {antibiotics[i]} vs {antibiotics[j]}:")
+                print(f"     t = {t_stat:.3f}, p = {p_val:.4f}")
+    
+    def spectrum_analysis(self):
+        """Analyse du spectre d'action"""
+        print("\n" + "=" * 60)
+        print("ANALYSE DU SPECTRE D'ACTION")
+        print("=" * 60)
+        
+        # Matrice antibiotique vs bactérie
+        pivot_table = self.data.pivot_table(
+            values='IC50', 
+            index='Bacterie', 
+            columns='Antibiotique'
+        )
+        
+        print("\n1. Matrice IC50 (µg/mL):")
+        print(pivot_table.round(2))
+        
+        # Score de spectre large (basé sur l'efficacité)
+        threshold = 8  # IC50 < 8 considéré comme actif
+        activity_matrix = pivot_table < threshold
+        spectrum_score = activity_matrix.sum()
+        
+        print("\n2. Score de spectre (nombre de bactéries sensibles, IC50 < 8 µg/mL):")
+        print(spectrum_score.sort_values(ascending=False))
+        
+        return pivot_table
+    
+    def resistance_patterns(self):
+        """Identifier les patterns de résistance"""
+        print("\n" + "=" * 60)
+        print("PATTERNS DE RÉSISTANCE")
+        print("=" * 60)
+        
+        # Identifier les résistances (IC50 > 32 µg/mL)
+        resistance_threshold = 32
+        self.data['Resistant'] = self.data['IC50'] > resistance_threshold
+        
+        resistance_summary = pd.crosstab(
+            self.data['Bacterie'], 
+            self.data['Antibiotique'], 
+            self.data['Resistant'], 
+            aggfunc='mean'
+        ) * 100  # Convertir en pourcentage
+        
+        print("\n1. Taux de résistance par bactérie (%):")
+        print(resistance_summary.round(1))
+        
+        # Bactéries multi-résistantes
+        multi_resistant = resistance_summary[resistance_summary > 50].count(axis=1)
+        print("\n2. Bactéries avec résistances multiples (>50% de résistance):")
+        for bact, count in multi_resistant[multi_resistant > 0].items():
+            print(f"   {bact}: résistante à {count} antibiotique(s)")
+    
+    def visualize_results(self):
+        """Créer les visualisations"""
+        fig, axes = plt.subplots(2, 2, figsize=(15, 12))
+        
+        # 1. Boxplot des IC50 par antibiotique
+        self.data.boxplot(column='IC50', by='Antibiotique', ax=axes[0, 0])
+        axes[0, 0].set_title('Distribution des IC50 par Antibiotique')
+        axes[0, 0].set_ylabel('IC50 (µg/mL)')
+        axes[0, 0].set_xlabel('Antibiotique')
+        axes[0, 0].set_yscale('log')
+        plt.setp(axes[0, 0].xaxis.get_majorticklabels(), rotation=45)
+        
+        # 2. Heatmap des IC50
+        pivot_table = self.data.pivot_table(
+            values='IC50', 
+            index='Bacterie', 
+            columns='Antibiotique'
+        )
+        sns.heatmap(np.log10(pivot_table + 0.01), annot=True, fmt='.1f', 
+                   cmap='RdYlGn_r', ax=axes[0, 1], cbar_kws={'label': 'log10(IC50)'})
+        axes[0, 1].set_title('Heatmap des IC50 (échelle log10)')
+        
+        # 3. Comparaison Gram+ vs Gram-
+        gram_comparison = self.data.groupby(['Antibiotique', 'Gram'])['IC50'].mean().unstack()
+        gram_comparison.plot(kind='bar', ax=axes[1, 0], logy=True)
+        axes[1, 0].set_title('IC50 moyen: Gram+ vs Gram-')
+        axes[1, 0].set_ylabel('IC50 moyen (µg/mL)')
+        axes[1, 0].set_xlabel('Antibiotique')
+        plt.setp(axes[1, 0].xaxis.get_majorticklabels(), rotation=45)
+        
+        # 4. Scatter plot efficacité vs spectre
+        efficacy = self.data.groupby('Antibiotique')['IC50'].mean()
+        spectrum = (self.data.groupby('Antibiotique')['IC50']
+                   .apply(lambda x: (x < 8).sum()))
+        
+        axes[1, 1].scatter(efficacy, spectrum, s=100)
+        for atb in efficacy.index:
+            axes[1, 1].annotate(atb, (efficacy[atb], spectrum[atb]), 
+                               fontsize=8, ha='right')
+        axes[1, 1].set_xlabel('IC50 moyen (µg/mL)')
+        axes[1, 1].set_ylabel('Nombre de bactéries sensibles')
+        axes[1, 1].set_title('Efficacité vs Spectre d\'action')
+        axes[1, 1].set_xscale('log')
+        
+        plt.suptitle('Analyse des Antibiotiques - Vue d\'ensemble', fontsize=16, y=1.02)
+        plt.tight_layout()
+        plt.savefig('analyse_antibiotiques.png', dpi=300, bbox_inches='tight')
+        plt.show()
+        
+        print("\n✓ Graphiques sauvegardés dans 'analyse_antibiotiques.png'")
+    
+    def pca_analysis(self):
+        """Analyse en composantes principales"""
+        print("\n" + "=" * 60)
+        print("ANALYSE EN COMPOSANTES PRINCIPALES (ACP)")
+        print("=" * 60)
+        
+        # Préparer les données pour l'ACP
+        pivot_table = self.data.pivot_table(
+            values='IC50', 
+            index='Antibiotique', 
+            columns='Bacterie'
+        )
+        
+        # Standardiser les données
+        scaler = StandardScaler()
+        scaled_data = scaler.fit_transform(pivot_table.fillna(pivot_table.mean()))
+        
+        # ACP
+        pca = PCA(n_components=2)
+        pca_result = pca.fit_transform(scaled_data)
+        
+        print(f"\n1. Variance expliquée:")
+        print(f"   PC1: {pca.explained_variance_ratio_[0]*100:.1f}%")
+        print(f"   PC2: {pca.explained_variance_ratio_[1]*100:.1f}%")
+        print(f"   Total: {sum(pca.explained_variance_ratio_)*100:.1f}%")
+        
+        # Visualisation PCA
+        plt.figure(figsize=(10, 8))
+        plt.scatter(pca_result[:, 0], pca_result[:, 1], s=100)
+        
+        for i, atb in enumerate(pivot_table.index):
+            plt.annotate(atb, (pca_result[i, 0], pca_result[i, 1]), 
+                        fontsize=10, ha='right')
+        
+        plt.xlabel(f'PC1 ({pca.explained_variance_ratio_[0]*100:.1f}%)')
+        plt.ylabel(f'PC2 ({pca.explained_variance_ratio_[1]*100:.1f}%)')
+        plt.title('ACP des profils d\'antibiotiques')
+        plt.grid(True, alpha=0.3)
+        plt.axhline(y=0, color='k', linestyle='-', linewidth=0.5)
+        plt.axvline(x=0, color='k', linestyle='-', linewidth=0.5)
+        plt.savefig('pca_antibiotiques.png', dpi=300, bbox_inches='tight')
+        plt.show()
+        
+        print("\n✓ Graphique ACP sauvegardé dans 'pca_antibiotiques.png'")
+    
+    def generate_report(self):
+        """Générer un rapport complet"""
+        print("\n" + "=" * 60)
+        print("GÉNÉRATION DU RAPPORT")
+        print("=" * 60)
+        
+        with open('rapport_analyse_ic50.txt', 'w', encoding='utf-8') as f:
+            f.write("RAPPORT D'ANALYSE DES IC50 D'ANTIBIOTIQUES\n")
+            f.write("=" * 60 + "\n\n")
+            
+            # Résumé des données
+            f.write(f"Nombre total d'observations: {len(self.data)}\n")
+            f.write(f"Antibiotiques testés: {', '.join(self.data['Antibiotique'].unique())}\n")
+            f.write(f"Bactéries testées: {', '.join(self.data['Bacterie'].unique())}\n\n")
+            
+            # Statistiques principales
+            f.write("STATISTIQUES PRINCIPALES\n")
+            f.write("-" * 40 + "\n")
+            f.write(self.summary_stats.to_string() + "\n\n")
+            
+            # Recommandations
+            f.write("RECOMMANDATIONS\n")
+            f.write("-" * 40 + "\n")
+            
+            best_overall = self.summary_stats['mean'].idxmin()
+            f.write(f"1. Antibiotique le plus efficace (IC50 moyen le plus bas): {best_overall}\n")
+            
+            best_gram_pos = self.data[self.data['Gram'] == 'Positif'].groupby('Antibiotique')['IC50'].mean().idxmin()
+            f.write(f"2. Meilleur pour Gram+: {best_gram_pos}\n")
+            
+            best_gram_neg = self.data[self.data['Gram'] == 'Negatif'].groupby('Antibiotique')['IC50'].mean().idxmin()
+            f.write(f"3. Meilleur pour Gram-: {best_gram_neg}\n")
+            
+        print("✓ Rapport généré dans 'rapport_analyse_ic50.txt'")
+
+def main():
+    """Fonction principale"""
+    print("\n╔══════════════════════════════════════════════════════════╗")
+    print("║     ANALYSE STATISTIQUE DES IC50 D'ANTIBIOTIQUES        ║")
+    print("╚══════════════════════════════════════════════════════════╝\n")
+    
+    # Initialiser l'analyseur
+    analyzer = AntibioticAnalyzer('data_antibiotics_ic50.txt')
+    
+    # Charger les données
+    if not analyzer.load_data():
+        return
+    
+    # Effectuer toutes les analyses
+    analyzer.basic_statistics()
+    analyzer.comparative_analysis()
+    analyzer.spectrum_analysis()
+    analyzer.resistance_patterns()
+    analyzer.pca_analysis()
+    analyzer.visualize_results()
+    analyzer.generate_report()
+    
+    print("\n" + "=" * 60)
+    print("ANALYSE TERMINÉE AVEC SUCCÈS!")
+    print("=" * 60)
+    print("\nFichiers générés:")
+    print("  • analyse_antibiotiques.png - Visualisations principales")
+    print("  • pca_antibiotiques.png - Analyse en composantes principales")
+    print("  • rapport_analyse_ic50.txt - Rapport détaillé")
+
+if __name__ == "__main__":
+    main()
